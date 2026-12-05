@@ -1,3 +1,42 @@
+# tt-llama.cpp
+
+llama.cpp with **Metalium**, a backend for Tenstorrent AI processors (Blackhole; Wormhole is experimental). Models
+run on the device through TT-Metalium and TTNN, with the rest of llama.cpp unchanged: `llama-cli`, `llama-server`
+(OpenAI-compatible API, tool calling), and use from Ollama.
+
+**Quick start** (Linux, one Blackhole p150):
+
+1. Prerequisites: a Tenstorrent card set up as in [Dependencies](docs/backend/Metalium.md#dependencies).
+2. Build tt-metal at the pinned commit, then llama.cpp: `scripts/build-metalium.sh`
+3. Run: `TT_METAL_RUNTIME_ROOT=$PWD/../tt-metal build/bin/llama-cli -m model.gguf -ngl all`
+
+**Supported models** (this release is tested on Blackhole only):
+
+| Model | Chips | Status |
+|:------|:------|:-------|
+| GLM-4.7-Flash | 1 | Tested on latest |
+| Qwen3.6-35B-A3B | 1 (2, 4 tested earlier) | Tested on latest |
+| Qwen3.8-27B | 1 (2, 4 tested earlier) | Tested on latest |
+| Gemma 4 26B-A4B | 1 | Tested on latest; below our accuracy bar |
+| Inkling 2 | 1 | Tested on latest |
+| Qwen4-35B-A3B | 1 | Tested on latest; 2-4 chips and MTP not supported yet |
+
+Many other models will run as well, but are not tested extensively.
+
+- **More:** manual build, supported hardware, all tested models, environment variables and known issues are in
+  [docs/backend/Metalium.md](docs/backend/Metalium.md).
+- **Contributing:** see [CONTRIBUTING.md](CONTRIBUTING.md). Bugs are reported through GitHub Issues; changes come
+  as pull requests. Security issues: [SECURITY.md](SECURITY.md).
+- **License:** MIT, the license of llama.cpp; see [LICENSE](LICENSE), [NOTICE](NOTICE) and
+  [LICENSE_understanding](LICENSE_understanding).
+- **Credits:** this is a fork of [llama.cpp](https://github.com/ggml-org/llama.cpp) by the ggml authors. The
+  Metalium backend builds on the original backend by marty1885
+  ([marty1885/llama.cpp](https://github.com/marty1885/llama.cpp), branch `metalium-support`).
+
+The rest of this README is llama.cpp's own.
+
+---
+
 # llama.cpp
 
 ![llama](https://raw.githubusercontent.com/ggml-org/llama.brand/refs/heads/master/cover/llama-cpp/cover-llama-cpp-dark.svg)
@@ -86,6 +125,7 @@ The `llama.cpp` project is build on top of the [ggml](https://github.com/ggml-or
 | [IBM zDNN](docs/backend/zDNN.md) | IBM Z & LinuxONE |
 | [MUSA](docs/build.md#musa) | Moore Threads GPU |
 | [Metal](docs/build.md#metal-build) | Apple Silicon |
+| [Metalium](docs/backend/Metalium.md) | Tenstorrent Wormhole and Blackhole |
 | [OpenCL](docs/backend/OPENCL.md) | Adreno GPU |
 | [OpenVINO [In Progress]](docs/backend/OPENVINO.md) | Intel CPUs, GPUs, and NPUs |
 | [RPC](https://github.com/ggml-org/llama.cpp/tree/master/tools/rpc) | All |

@@ -892,6 +892,13 @@ To read documentation for how to build on IBM Z & LinuxONE, [click here](./build
 
 For build instructions and usage examples, refer to [OPENVINO.md](backend/OPENVINO.md).
 
+## Metalium
+
+Metalium is Tenstorrent's programming model and operator library. llama.cpp based on Metalium supports
+Tenstorrent Wormhole and Blackhole cards.
+
+For build instructions and usage, refer to [llama.cpp for Metalium](./backend/Metalium.md).
+
 ### Hexagon
 
 Check [README.md](./backend/snapdragon/README.md) for target specific build and run info.

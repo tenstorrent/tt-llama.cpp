@@ -1,0 +1,55 @@
+tt-llama.cpp
+Copyright 2026 Tenstorrent USA, Inc.
+
+This project is a fork of llama.cpp (https://github.com/ggml-org/llama.cpp).
+The project as a whole is licensed under the MIT License; see LICENSE.
+
+================================================================================
+
+llama.cpp
+
+  Copyright (c) 2023-2026 The ggml authors
+  Licensed under the MIT License.
+  https://github.com/ggml-org/llama.cpp/blob/master/LICENSE
+
+================================================================================
+
+Metalium backend
+
+The Metalium backend (ggml/src/ggml-metalium) builds on the original backend
+work by marty1885, published in the public fork
+https://github.com/marty1885/llama.cpp (branch metalium-support), which is
+licensed under the MIT License as part of llama.cpp.
+
+================================================================================
+
+tt-metal
+
+The following file is adapted from tt-metal (https://github.com/tenstorrent/tt-metal)
+and keeps its Apache-2.0 SPDX header:
+
+  ggml/src/ggml-metalium/kernels/gdn_prep_mix_reader.cpp
+    adapted from ttnn/cpp/ttnn/operations/transformer/chunk_gated_delta_rule/
+    device/kernels/dataflow/reader_chunk_gdn_prep.cpp
+    SPDX-FileCopyrightText: (c) 2026 Tenstorrent USA, Inc.
+    Licensed under the Apache License, Version 2.0.
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Files with an Apache-2.0 SPDX header remain under the Apache License,
+Version 2.0.
+
+================================================================================
+
+Tenstorrent changes
+
+  Copyright 2026 Tenstorrent USA, Inc.
+  Licensed under the MIT License.
+
+================================================================================
+
+Third-party dependencies
+
+This project builds against and links tt-metal (TT-Metalium and TTNN) at the
+commit recorded in ggml/src/ggml-metalium/tt-metal.lock. tt-metal is a
+separate project with its own license (Apache-2.0) and its own third-party
+notices: https://github.com/tenstorrent/tt-metal/blob/main/NOTICE

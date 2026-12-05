@@ -1030,7 +1030,6 @@ static int execute_op(struct htp_ops_context * octx) {
             return op_im2col_3d(octx);
 
         case HTP_OP_CONV_2D:
-        case HTP_OP_CONV_3D:
             return op_conv_2d(octx);
 
         case HTP_OP_CONV_2D_DW:
@@ -1056,9 +1055,6 @@ static int execute_op(struct htp_ops_context * octx) {
 
         case HTP_OP_GATED_DELTA_NET:
             return op_gated_delta_net(octx);
-
-        case HTP_OP_LIGHTNING_INDEXER:
-            return op_lightning_indexer(octx);
 
         case HTP_OP_TRI:
             return op_unary(octx);

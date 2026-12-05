@@ -14,7 +14,6 @@
 #include "llama-sampler.h"
 #include "llama.h"
 
-#include <algorithm>
 #include <cinttypes>
 #include <cmath>
 #include <cstring>
@@ -202,7 +201,7 @@ llama_context::llama_context(
     }
 
     cparams.n_rs_seq = params.n_rs_seq;
-    if (cparams.n_rs_seq > 0 && (!llm_arch_supports_rs_rollback(model.arch) || !hparams.causal_attn)) {
+    if (cparams.n_rs_seq > 0 && !llm_arch_supports_rs_rollback(model.arch)) {
         LLAMA_LOG_DEBUG("%s: n_rs_seq=%u requested but model does not support recurrent partial rollback; clamping to 0\n",
                         __func__, cparams.n_rs_seq);
         cparams.n_rs_seq = 0;
@@ -333,18 +332,6 @@ llama_context::llama_context(
     cparams.flash_attn = params.flash_attn_type != LLAMA_FLASH_ATTN_TYPE_DISABLED;
     cparams.auto_fa    = params.flash_attn_type == LLAMA_FLASH_ATTN_TYPE_AUTO;
 
-    // the KV cache is shared with ctx_other, so follow its flash attention setting instead of resolving it here:
-    // the probe disables it when the layers and the shared KV are on different devices, which breaks a quantized V cache
-    if (model.arch == LLM_ARCH_GEMMA4_ASSISTANT) {
-        const bool flash_attn_other = cparams.ctx_other->get_cparams().flash_attn;
-        if (!cparams.auto_fa && cparams.flash_attn != flash_attn_other) {
-            LLAMA_LOG_WARN("%s: flash_attn = %d does not match the context the KV cache is shared with, using %d\n",
-                    __func__, cparams.flash_attn, flash_attn_other);
-        }
-        cparams.flash_attn = flash_attn_other;
-        cparams.auto_fa    = false;
-    }
-
     cparams.fused_gdn_ar = true;
     cparams.fused_gdn_ch = true;
     cparams.auto_fgdn    = false;
@@ -472,22 +459,6 @@ llama_context::llama_context(
             backends.emplace_back(backend);
         }
 
-        // tensors of ctx_other (e.g. a shared KV cache) can be on devices that this model does not use
-        if (cparams.ctx_other) {
-            for (const auto & dev_other : llama_get_model(cparams.ctx_other)->devices) {
-                const bool found = std::any_of(model.devices.begin(), model.devices.end(),
-                        [&](const llama_device & dev) { return dev.dev == dev_other.dev; });
-                if (found) {
-                    continue;
-                }
-                ggml_backend_t backend = ggml_backend_dev_init(dev_other.dev, nullptr);
-                if (backend == nullptr) {
-                    throw std::runtime_error(format("failed to initialize %s backend", ggml_backend_dev_name(dev_other.dev)));
-                }
-                backends.emplace_back(backend);
-            }
-        }
-
         // add ACCEL backends (such as BLAS)
         for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
             ggml_backend_dev_t dev = ggml_backend_dev_get(i);
@@ -530,6 +501,26 @@ llama_context::llama_context(
             LLAMA_LOG_INFO("%s: %10s  output buffer size = %8.2f MiB\n", __func__,
                     ggml_backend_buffer_name    (buf_output.get()),
                     ggml_backend_buffer_get_size(buf_output.get()) / 1024.0 / 1024.0);
+        }
+    }
+
+    // a KV cache type an offload device cannot hold stays in host memory
+    if (!hparams.vocab_only && cparams.offload_kqv) {
+        using supports_kv_type_t = bool (*)(ggml_backend_dev_t, enum ggml_type);
+        for (const auto & dev : model.devices) {
+            auto * supports_kv_type = (supports_kv_type_t) ggml_backend_reg_get_proc_address(
+                    ggml_backend_dev_backend_reg(dev.dev), "ggml_backend_dev_supports_kv_type");
+            if (!supports_kv_type) {
+                continue;
+            }
+            for (const ggml_type type : { params.type_k, params.type_v }) {
+                if (cparams.offload_kqv && !supports_kv_type(dev.dev, type)) {
+                    LLAMA_LOG_WARN("%s: %s does not support a %s KV cache; the KV cache stays in host memory "
+                            "and attention runs on the CPU (as with --no-kv-offload)\n",
+                            __func__, ggml_backend_dev_name(dev.dev), ggml_type_name(type));
+                    cparams.offload_kqv = false;
+                }
+            }
         }
     }
 
@@ -2741,12 +2732,13 @@ uint32_t llama_context::graph_max_nodes(uint32_t n_tokens) const {
         model.arch == LLM_ARCH_QWEN4EXP ||
         model.arch == LLM_ARCH_DEEPSEEK4 ||
         model.arch == LLM_ARCH_DEEPSEEK41 ||
-        model.arch == LLM_ARCH_XING4_0 ||
         (model.arch == LLM_ARCH_DFLASH && model.hparams.dsv4_hc_mult > 0) ||
         model.arch == LLM_ARCH_NANBEIGE ||
         model.arch == LLM_ARCH_MINIMAX_01 ||
         model.arch == LLM_ARCH_MINIMAX_M3 ||
-        model.arch == LLM_ARCH_HY_V4) {
+        model.arch == LLM_ARCH_HY_V4 ||
+        model.arch == LLM_ARCH_INKLING2 ||
+        model.arch == LLM_ARCH_INKLING2_LOOP) {
         res = std::max<uint32_t>(n_tokens * 40, 32u * model.n_tensors());
     } else if (model.arch == LLM_ARCH_DFLASH && model.hparams.dflash_selector_rank > 0) {
         // DFlash2's convolutions and selector are shape work rather than matmuls,
@@ -2910,7 +2902,7 @@ llm_graph_params llama_context::graph_params(
             const llama_memory_context_i * mctx,
                           llm_graph_type   gtype) const {
     return {
-        /*.model       =*/ &model,
+        /*.arch        =*/ model.arch,
         /*.hparams     =*/ model.hparams,
         /*.cparams     =*/ cparams,
         /*.ubatch      =*/ ubatch,
@@ -3351,8 +3343,7 @@ public:
         for (const auto & winfo : winfos) {
             auto * buft = ggml_backend_buffer_get_type(winfo.tensor->buffer);
 
-            GGML_ASSERT(winfo.size % ggml_type_size(winfo.tensor->type) == 0);
-            const int64_t n = winfo.size/ggml_type_size(winfo.tensor->type)*ggml_blck_size(winfo.tensor->type);
+            const int64_t n = winfo.size/ggml_element_size(winfo.tensor);
 
             auto & mbuf = mbufs_new[buft];
 
@@ -3483,8 +3474,7 @@ public:
         for (const auto & rinfo : rinfos) {
             auto * buft = ggml_backend_buffer_get_type(rinfo.tensor->buffer);
 
-            GGML_ASSERT(rinfo.size % ggml_type_size(rinfo.tensor->type) == 0);
-            const int64_t n = rinfo.size/ggml_type_size(rinfo.tensor->type)*ggml_blck_size(rinfo.tensor->type);
+            const int64_t n = rinfo.size/ggml_element_size(rinfo.tensor);
 
             auto & mbuf = mbufs_new[buft];
 
@@ -3556,8 +3546,8 @@ public:
 
                 const size_t n_copy = std::min(src_size - src_off, dst_size - dst_off);
 
-                GGML_ASSERT(n_copy % ggml_type_size(src_t->type) == 0);
-                const int64_t n_el = n_copy / ggml_type_size(src_t->type) * ggml_blck_size(src_t->type);
+                const size_t   el   = ggml_element_size(src_t);
+                const int64_t n_el = (int64_t) (n_copy / el);
 
                 auto * src_v = ggml_view_1d(ctx_scratch, src_t, n_el, src_off);
                 ggml_backend_view_init(src_v);
