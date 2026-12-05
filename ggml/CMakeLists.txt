@@ -4,7 +4,7 @@ project("ggml" C CXX ASM)
 
 ### GGML Version
 set(GGML_VERSION_MAJOR 0)
-set(GGML_VERSION_MINOR 29)
+set(GGML_VERSION_MINOR 28)
 set(GGML_VERSION_PATCH 0)
 set(GGML_VERSION_BASE "${GGML_VERSION_MAJOR}.${GGML_VERSION_MINOR}.${GGML_VERSION_PATCH}")
 
@@ -259,6 +259,8 @@ set   (GGML_SYCL_TARGET "INTEL" CACHE STRING
                                             "ggml: sycl target device")
 set   (GGML_SYCL_DEVICE_ARCH "" CACHE STRING
                                             "ggml: sycl device architecture")
+option(GGML_METALIUM                        "ggml: use Metalium"                              OFF)
+option(GGML_METALIUM_EMBED_KERNELS          "ggml: embed Metalium kernels"                    ON)
 
 option(GGML_OPENVINO                        "ggml: use OPENVINO"                              OFF)
 option(GGML_ET                              "ggml: use ET backend"                            OFF)
@@ -340,6 +342,7 @@ set(GGML_PUBLIC_HEADERS
     include/ggml-virtgpu.h
     include/ggml-sycl.h
     include/ggml-vulkan.h
+    include/ggml-metalium.h
     include/ggml-webgpu.h
     include/ggml-zendnn.h
     include/ggml-openvino.h
